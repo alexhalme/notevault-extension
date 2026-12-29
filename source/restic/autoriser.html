@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>NoteVault</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 22px 24px; color: #1d2329; background: #fff; }
+    h1 { font-size: 17px; margin: 0 0 4px; }
+    p { margin: 0 0 12px; max-width: 64ch; }
+    ul { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid #d8dde2; }
+    li { display: flex; gap: 10px; align-items: center; padding: 12px 0; border-bottom: 1px solid #d8dde2; }
+    li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    li strong, li span, li em { display: block; }
+    li span { color: #56616c; font-size: 13px; }
+    li em { font-style: normal; font-size: 13px; color: #9a5b00; }
+    li[data-etat='granted'] em { color: #1c6b3a; }
+    button { font: 600 13px system-ui, sans-serif; padding: 7px 12px; border: 1px solid #1f5f8b; border-radius: 6px; background: #1f5f8b; color: #fff; cursor: pointer; white-space: nowrap; }
+    button.second { background: #fff; color: #1f5f8b; }
+    button:focus-visible { outline: 3px solid #9cc7e4; }
+    #garder { padding: 10px 12px; background: #fff6e0; border-radius: 6px; }
+    #etat { color: #a02020; min-height: 1.5em; }
+  </style>
+</head>
+<body>
+  <h1 id="titre"></h1>
+  <p id="texte"></p>
+  <ul id="lignes"></ul>
+  <p id="etat" role="status"></p>
+  <p id="garder" hidden></p>
+  <script src="idb.js"></script>
+  <script src="autoriser.js"></script>
+</body>
+</html>

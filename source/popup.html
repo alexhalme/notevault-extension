@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<title>NoteVault</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body class="popup" spellcheck="false">
+<main>
+  <header>
+    <h1>NoteVault</h1>
+    <small><span id="version"></span></small>
+  </header>
+
+  <!-- Le dossier porte une version plus récente que celle qui tourne (mise-a-jour.js) -->
+  <section id="bloc-maj" class="maj" hidden>
+    <h2>Mise à jour prête</h2>
+    <p id="maj-texte"></p>
+    <ol>
+      <li>Si le dossier est dans OneDrive, attendez son rond vert.</li>
+      <li>Ouvrez la page des extensions et cliquez ⟳ sur NoteVault.</li>
+      <li>Rechargez NoteVault (F5).</li>
+    </ol>
+    <button id="maj-ouvrir" class="principal" type="button">Ouvrir la page des extensions</button>
+  </section>
+
+  <p class="aide">Cette extension vérifie que la page NoteVault est la vraie, et envoie vos impressions
+    aux imprimantes que vous autorisez.</p>
+
+  <section>
+    <h2>Mises à jour</h2>
+    <button id="maj-chercher" class="principal" type="button">Chercher une mise à jour</button>
+    <p id="maj-verdict" aria-live="polite"></p>
+  </section>
+
+  <!-- La garde de page (integrite.js) : visible sur un onglet NoteVault -->
+  <section id="bloc-integrite" hidden>
+    <h2>Page NoteVault</h2>
+    <p id="integrite-etat" aria-live="polite"></p>
+  </section>
+
+</main>
+<script src="signature.js"></script>
+<script type="module" src="popup.js"></script>
+</body>
+</html>

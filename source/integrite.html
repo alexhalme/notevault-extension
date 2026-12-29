@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>NoteVault — page refusée</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 15vh auto; padding: 0 24px; color: #1b1b1b; }
+  h1 { font-size: 20px; color: #b3261e; }
+  button { font: inherit; padding: 6px 12px; margin-right: 8px; }
+  .doux { color: #555; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Page NoteVault plus ancienne que la dernière livraison vue</h1>
+<p>Le serveur a servi une page bien signée, mais plus ancienne que celle que ce navigateur a déjà vue.
+  L’extension l’a quittée : un serveur compromis pourrait resservir une vieille version pour en exploiter un défaut corrigé depuis.</p>
+<p>Si le serveur est simplement en train d’être livré, rechargez dans un instant.</p>
+<p><button id="recharger" type="button">Réessayer</button></p>
+<p class="doux">Une ancienne version a été remise exprès sur le serveur ? Elle est alors la bonne :
+  <a id="oublier" href="#">oublier la dernière livraison vue</a>, puis réessayer.</p>
+<p class="doux" id="etat" aria-live="polite"></p>
+<script src="integrite-page.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "restic": "v0.20.0",
+  "commit": "9c88ff768f10c192dc6a87619a65a16374080e33",
+  "go": "go1.26.10",
+  "octets": 28850174,
+  "sha256": "769e254bd7de7e44a657cd9e8c7b9b3c9daf8a75bbb0f1c30c18e045b1e9fdbc"
+}
