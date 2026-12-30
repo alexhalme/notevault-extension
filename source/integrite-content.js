@@ -39,26 +39,39 @@
   const type = document.contentType || '';
   if (INERTES.test(type)) return;
 
-  /** Le manifeste, lu et vérifié. Rend `{ok, raison, politique, commit, seq, cree}`. */
+  // Le mode DEV est-il allumé ? L'extension le dit par un en-tête qu'elle pose elle-même sur
+  // la réponse, et qu'elle efface sinon (mode-dev.js) ; NoteVault seul n'a ni l'un ni l'autre.
+  const modeDev = (x) => {
+    try {
+      const m = chrome.runtime.getManifest();
+      return !!m.declarative_net_request && m.permissions.includes('declarativeNetRequestWithHostAccess') && x.getResponseHeader('X-NV-Mode') === 'dev';
+    } catch { return false; }
+  };
+
+  /** Le manifeste, lu et vérifié. Rend `{ok, raison, politique, commit, seq, cree, canal}`. */
   function lire() {
     let brut;
+    let dev = false;
     try {
       const x = new XMLHttpRequest();
       x.open('GET', origine + MANIFESTE, false);
       x.setRequestHeader('Cache-Control', 'no-cache');
       x.send();
       if (x.status !== 200) return { ok: false, raison: 'absent' };
+      dev = modeDev(x);
       brut = JSON.parse(x.responseText);
     } catch { return { ok: false, raison: 'absent' }; }
     try {
       if (typeof brut.manifeste !== 'string' || typeof brut.signature !== 'string') return { ok: false, raison: 'non_signe' };
-      const bon = globalThis.nvSignature.verifier('page', brut.manifeste, brut.signature);
-      if (!bon) return { ok: false, raison: 'signature' };
+      const { verifier, CLE_DEV } = globalThis.nvSignature;
+      const bon = verifier('page', brut.manifeste, brut.signature);
+      const bonDev = !bon && dev && verifier('page-dev', brut.manifeste, brut.signature, [CLE_DEV]);
+      if (!bon && !bonDev) return { ok: false, raison: 'signature' };
       const m = JSON.parse(brut.manifeste);
       if (m.v !== 1 || typeof m.politique !== 'string' || !m.politique.startsWith('script-src ') || !Number.isFinite(m.seq)) {
         return { ok: false, raison: 'forme' };
       }
-      return { ok: true, raison: null, politique: m.politique, commit: m.commit || null, seq: m.seq, cree: m.cree || null };
+      return { ok: true, raison: null, politique: m.politique, commit: m.commit || null, seq: m.seq, cree: m.cree || null, canal: bonDev ? 'dev' : null };
     } catch { return { ok: false, raison: 'signature' }; }
   }
 
@@ -120,7 +133,7 @@
     if (window.top !== window) return;   // le témoin parle de l'onglet, pas d'un cadre
     try {
       chrome.runtime.sendMessage({ type: 'integrite-etat', ok: etat.ok, raison: etat.raison || null,
-        commit: etat.commit || null, seq: etat.seq || null, cree: etat.cree || null });
+        commit: etat.commit || null, seq: etat.seq || null, cree: etat.cree || null, canal: etat.canal || null });
     } catch { /* extension rechargée : ce script est orphelin */ }
   }
   signaler(verdict);

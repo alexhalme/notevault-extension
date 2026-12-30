@@ -11,13 +11,15 @@ export const TYPES_INTEGRITE = new Set(['integrite-etat', 'integrite-lire', 'int
 export const HOTES_GARDES = ['https://notevaultai.alexhal.me'];
 
 const CLE_MAX = 'integrite:seq-max';
+// La page livrée en DEV a son propre compte : revenir à la production n'est pas un recul.
+const CLE_MAX_DEV = 'integrite:seq-max-dev';
 const cleOnglet = (id) => `integrite:onglet:${id}`;
 const PAGE_BLOQUEE = 'integrite.html';
 
 async function pastille(tabId, etat) {
   try {
-    await chrome.action.setBadgeBackgroundColor({ tabId, color: etat.ok ? '#1e7b34' : '#b3261e' });
-    await chrome.action.setBadgeText({ tabId, text: etat.ok ? '✓' : '!' });
+    await chrome.action.setBadgeBackgroundColor({ tabId, color: !etat.ok ? '#b3261e' : etat.canal === 'dev' ? '#b45309' : '#1e7b34' });
+    await chrome.action.setBadgeText({ tabId, text: !etat.ok ? '!' : etat.canal === 'dev' ? 'DEV' : '✓' });
   } catch { /* onglet fermé */ }
 }
 
@@ -29,9 +31,10 @@ export async function noterEtat(msg, expediteur) {
   }
   const tabId = expediteur.tab.id;
   const etat = { ok: msg.ok === true, raison: msg.raison || null, commit: msg.commit || null,
-                 seq: Number(msg.seq) || null, cree: msg.cree || null, origine, vu: Date.now() };
+                 seq: Number(msg.seq) || null, cree: msg.cree || null, canal: msg.canal === 'dev' ? 'dev' : null, origine, vu: Date.now() };
+  const cleMax = etat.canal === 'dev' ? CLE_MAX_DEV : CLE_MAX;
   if (etat.ok) {
-    const max = (await chrome.storage.local.get(CLE_MAX))[CLE_MAX] || 0;
+    const max = (await chrome.storage.local.get(cleMax))[cleMax] || 0;
     if (etat.seq < max) {
       Object.assign(etat, { ok: false, raison: 'recul' });
       await chrome.storage.session.set({ [cleOnglet(tabId)]: etat });
@@ -40,7 +43,7 @@ export async function noterEtat(msg, expediteur) {
       await chrome.tabs.update(tabId, { url: chrome.runtime.getURL(`${PAGE_BLOQUEE}?retour=${encodeURIComponent(expediteur.url)}`) });
       return etat;
     }
-    if (etat.seq > max) await chrome.storage.local.set({ [CLE_MAX]: etat.seq });
+    if (etat.seq > max) await chrome.storage.local.set({ [cleMax]: etat.seq });
   }
   await chrome.storage.session.set({ [cleOnglet(tabId)]: etat });
   await pastille(tabId, etat);
@@ -60,7 +63,7 @@ export async function lireEtat() {
 
 /** Oublier la dernière livraison vue : le geste de qui a VOULU remettre une ancienne version. */
 export async function oublier() {
-  await chrome.storage.local.remove(CLE_MAX);
+  await chrome.storage.local.remove([CLE_MAX, CLE_MAX_DEV]);
   return { oublie: true };
 }
 

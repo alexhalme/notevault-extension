@@ -17,6 +17,11 @@
     '7iQ9txPTnN+mjn8F5cz9KBI6w26Rur15TQGthCeU55KzBvkyucyGcgUkPorsKU8OdNjgTTKu4FbdD10iNN0lhKaPyVt9t2VNX55kN+5nxCe4mJPIM7w/F2+v2qZnvi1T5YjfPRsCkBkVCwVNO64fJRzMx+/+4VzmKWhSiRy1R/xtASGbjmSL5JXWEeb8zM79XkAMHksEZ+qofIcpSEJYbt7rzemBBd7fdFK7IQOmWdr4INFSRp+6UsJFqS47y7zEYFMGUgGxBzIOOGGgvUqLo98I0OhZtxT6a9zQoKWKx6aODR7Xtm3YRVbToJyCNYSB/MIHX6fpXO30+tyEKf4N8w==',
   ]);
 
+  // La clé DEV (2026-12-30) : elle ne vaut que pour la page livrée en DEV, et seulement quand
+  // le mode DEV est allumé (mode-dev.js). Jamais pour un paquet de l'extension.
+  // Posée par `node frontend/scripts/signature-yubikey.mjs --generer-dev`.
+  const CLE_DEV = 'lpoZs6Fdouei8c4OuxzkkBXfreRmtXIHmAPDMLtIbojBFQ7DxBXEUKalHr2dmebb8np2Z4DfB2uHUAREeomdCm1MQReb44UwZO//G62s7G7Im7brZ9bMdH7akd9Na7IuYDy9sZ4rM3thm8vmcufqV6UTwM+8I8w/pO3NAnTXyHsJJdZ7GLlAhfKvD/wyQu3LcrW3wiKA4jn5Z9qm5wZhyejsL3Y1zYflFTaOUxC/6zG6ndcM3u4tz30AuinogA7enB30UFk4qzNGpJIe/xcyANLg4x+NCBDI3tFtscaSnMjSP9oJK5AZ3wM3y5XcnBI4v0UFbNyTLYyE+8EGsAakTw==';
+
   const K = new Uint32Array(64);
   const H0 = new Uint32Array(8);
   // Les constantes de SHA-256 : parties fractionnaires des racines des premiers nombres premiers.
@@ -68,7 +73,7 @@
   const aSigner = (genre, texte) => new TextEncoder().encode(`nv-signature/v1/${genre}\n${texte}`);
 
   /**
-   * @param {'page'|'extension'} genre
+   * @param {'page'|'page-dev'|'extension'} genre
    * @param {string} texte le texte exact qui a été signé
    * @param {string} signature base64, 256 octets
    */
@@ -89,5 +94,5 @@
     } catch { return false; }
   }
 
-  globalThis.nvSignature = Object.freeze({ verifier, CLES, aSigner, _sha256: sha256 });
+  globalThis.nvSignature = Object.freeze({ verifier, CLES, CLE_DEV, aSigner, _sha256: sha256 });
 })();

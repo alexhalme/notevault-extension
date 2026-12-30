@@ -26,7 +26,7 @@ async function afficherIntegrite() {
   if (!e) { el.textContent = 'Pas encore de verdict pour cet onglet : rechargez la page.'; return; }
   const livree = e.cree ? ` du ${String(e.cree).slice(0, 16).replace('T', ' ')} UTC` : '';
   el.textContent = e.ok
-    ? `Vérifiée : seuls les scripts de la livraison ${(e.commit || '').slice(0, 7) || 'sans commit'}${livree} tournent.`
+    ? `${e.canal === 'dev' ? 'DEV, vérifiée' : 'Vérifiée'} : seuls les scripts de la livraison ${(e.commit || '').slice(0, 7) || 'sans commit'}${livree} tournent.`
     : `Bloquée : ${RAISONS_INTEGRITE[e.raison] || 'vérification impossible'}.`;
   el.style.color = e.ok ? '' : 'var(--ko)';
 }
