@@ -35,12 +35,22 @@ export function ouvrirPageExtensions() {
 }
 
 /**
+ * La version à venir est-elle DISCRÈTE ? L'énoncé signé (telecharger.js) dit la dernière
+ * version annoncée : si l'on est à jour de celle-là, on n'avertit pas ; la fenêtre de
+ * l'extension le montre à qui le demande. Inconnue : non.
+ */
+export async function discrete() {
+  const { annoncee } = (await chrome.storage.local.get('telechargement')).telechargement || {};
+  return !!annoncee && comparerVersions(annoncee, chrome.runtime.getManifest().version) <= 0;
+}
+
+/**
  * Une passe. On n'avertit qu'à la DEUXIÈME vue de la même version : OneDrive
  * peut écrire manifest.json avant les autres fichiers.
  */
 export async function verifierMiseAJour() {
   const e = await etatMiseAJour();
-  if (!e.aRecharger) {
+  if (!e.aRecharger || await discrete()) {
     await chrome.storage.session.remove(CLE);
     await chrome.action.setBadgeText({ text: '' });
     await chrome.notifications.clear(NOTIF).catch(() => {});

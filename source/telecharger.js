@@ -21,7 +21,7 @@
 // premier redémarrage de Chrome où on le redemande, il offre « Autoriser à chaque
 // visite » ; ce clic-là est le dernier (banc/essai_restic.py --partie maj).
 import { comparerVersions, verifierEnonce, verifierPaquet } from './paquet.js';
-import { etatMiseAJour, versionDisque } from './mise-a-jour.js';
+import { discrete, etatMiseAJour, versionDisque } from './mise-a-jour.js';
 
 export const SOURCE = 'https://raw.githubusercontent.com/alexhalme/notevault-extension/main/dist/';
 export const SERVEUR = 'https://notevaultai.alexhal.me';
@@ -106,7 +106,7 @@ export async function versionEnLigne() {
   const texte = await (await prendre(`${SOURCE}notevault.json`)).text();
   const e = verifierEnonce(texte);
   if (!e.ok || e.edition !== 'base') throw echec('refuse', e.raison || 'edition');
-  await poserEtat({ vu: Date.now() });
+  await poserEtat({ vu: Date.now(), annoncee: e.annoncee || null });
   return { version: e.version, texte, plus: e.plus || null };
 }
 
@@ -249,6 +249,7 @@ async function libre() {
 export const ouvrirInstaller = () => chrome.tabs.create({ url: chrome.runtime.getURL('installer.html') });
 
 async function avertir(version) {
+  if (await discrete()) return;
   if ((await lireEtat()).avertie === version) return;
   await poserEtat({ avertie: version });
   await chrome.notifications.create(NOTIF, {

@@ -18,7 +18,7 @@ export function comparerVersions(a, b) {
 
 /**
  * L'énoncé signé, sans le zip : ce qui est en ligne est-il de nous, et quelle
- * version ? Rend `{ok, raison, version, commit, edition, sha256, plus}` ; raison = forme | signature.
+ * version ? Rend `{ok, raison, version, commit, edition, sha256, plus, annoncee}` ; raison = forme | signature.
  */
 export function verifierEnonce(texte, { cles } = {}) {
   let brut;
@@ -28,7 +28,8 @@ export function verifierEnonce(texte, { cles } = {}) {
   let e;
   try { e = JSON.parse(brut.enonce); } catch { return { ok: false, raison: 'forme' }; }
   if (e?.v !== 1 || e.genre !== 'nv-extension' || !/^\d+(\.\d+)*$/.test(e.version || '')) return { ok: false, raison: 'forme' };
-  return { ok: true, raison: null, version: e.version, commit: e.commit || null, edition: e.edition || 'plus', sha256: e.sha256, ...(e.plus && { plus: e.plus }) };
+  return { ok: true, raison: null, version: e.version, commit: e.commit || null, edition: e.edition || 'plus', sha256: e.sha256, ...(e.plus && { plus: e.plus }),
+    ...(/^\d+(\.\d+)*$/.test(e.annoncee || '') && { annoncee: e.annoncee }) };
 }
 
 /**
