@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NoteVault",
-  "version": "0.1.0.4",
+  "version": "0.1.0.5",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxzXA1Rh8GX7834hwdAQQSJVty++CYQ7pofFGW4pIsGFZG/qHgPFYMepZrcY3XDZYOnLCPFJHm+/U0hhrvpfA9Dh+30/0Gj6HPTVXl0/ZtXcGjcLYdlsq9Bfb1gpeYmgp4SG6KIJKsQbCXUBPZBlp1bMD8oNmdwBvTA+4zavtRA7ba1BPRum2bGGEIfGfoZfANc+kt1N+eawpbbwPQuEiWS1ql7bPCin/jioG3+lhR7b25Fev1wkh/wqd3O/8tm+CEeGWA0WnPraTGN2OtjNZ+F3NABzHO36UaaEMKhw365K8sYPAnWO+LkHrUaeSpwKcpZfGISXqlPKOos1fMUOeIQIDAQAB",
   "description": "Vérifie que la page NoteVault est la vraie : seuls ses scripts signés peuvent tourner. Relie la page à vos imprimantes et sauvegarde votre base là où vous l’autorisez.",
   "content_scripts": [

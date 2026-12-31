@@ -19,7 +19,8 @@ function dire(texte, ok = null) {
   $('verdict').textContent = texte;
   $('verdict').className = ok === null ? '' : ok ? 'ok' : 'ko';
 }
-const direErreur = (e) => { if (e?.name !== 'AbortError') dire(ERREURS[e?.code] || `La mise à jour a échoué : ${e?.message || e}`, false); };
+const bloque = (fichier) => `Windows ou l’antivirus de ce poste a refusé le fichier « ${fichier} ». La mise à jour n’est pas installée, et l’ancienne version continue de marcher. Ne réessayez pas : avisez la personne qui gère NoteVault.`;
+const direErreur = (e) => { if (e?.name !== 'AbortError') dire(e?.code === 'bloque' ? bloque(e.message) : ERREURS[e?.code] || `La mise à jour a échoué : ${e?.message || e}`, false); };
 
 let geste = null;
 function offrir(texte, bouton, f) {

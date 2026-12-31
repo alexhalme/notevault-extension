@@ -30,7 +30,7 @@ import { discrete, etatMiseAJour, versionDisque } from './mise-a-jour.js';
 export const SOURCE = 'https://raw.githubusercontent.com/alexhalme/notevault-extension/main/dist/';
 export const SERVEUR = 'https://notevaultai.alexhal.me';
 const NOTIF = 'nv-telechargement';
-const CLE = 'telechargement';            // storage.local : { vu, version, depuis, avertie, posee, enCours }
+const CLE = 'telechargement';            // storage.local : { vu, version, depuis, avertie, posee, enCours, bloquee }
 const HEURE = 3_600_000;
 const PERIODE = 6 * HEURE;
 /** NoteVault toujours ouvert : au bout de ce temps, on le dit au lieu d'attendre. */
@@ -194,6 +194,19 @@ export async function deballer(zip) {
 
 const memes = (a, b) => a && a.length === b.length && a.every((x, i) => x === b[i]);
 
+/**
+ * Un fichier ne s'est pas écrit : le dossier, ou ce fichier-là seulement (un antivirus,
+ * vu le 2026-12-31) ? Pour un seul fichier, on remet l'ancien : l'extension en place s'en sert.
+ */
+async function pourquoi(dossier, chemin, ancien, e) {
+  if (e?.name === 'NotAllowedError') return echec('permission');
+  const nom = 'essai-dossier.txt';
+  try { await ecrire(dossier, nom, new TextEncoder().encode('essai')); } catch { return echec('lecture_seule'); }
+  await dossier.removeEntry(nom).catch(() => {});
+  if (ancien) await ecrire(dossier, chemin, ancien).catch(() => {});
+  return echec('bloque', chemin);
+}
+
 /** `f` sur chaque élément, huit à la fois : Chrome met environ une seconde par fichier écrit. */
 async function parHuit(liste, f) {
   const reste = [...liste];
@@ -209,9 +222,11 @@ async function parHuit(liste, f) {
 export async function poser(dossier, fichiers, dire = () => {}) {
   if (!fichiers.has('manifest.json')) throw echec('refuse', 'manifest');
   const tours = [[], [], [], []];
+  const anciens = new Map();
   await parHuit(fichiers.keys(), async (c) => {
     const ancien = await lire(dossier, c);
     if (memes(ancien, fichiers.get(c))) return;
+    anciens.set(c, ancien);
     tours[c === 'manifest.json' ? 3 : c === 'service-worker.js' ? 2 : ancien ? 1 : 0].push(c);
   });
   const total = tours.flat().length;
@@ -219,7 +234,7 @@ export async function poser(dossier, fichiers, dire = () => {}) {
   dire(0, total);
   for (const tour of tours) {
     await parHuit(tour, async (c) => {
-      try { await ecrire(dossier, c, fichiers.get(c)); } catch (e) { tour.length = 0; throw echec(e?.name === 'NotAllowedError' ? 'permission' : 'lecture_seule'); }
+      try { await ecrire(dossier, c, fichiers.get(c)); } catch (e) { throw await pourquoi(dossier, c, anciens.get(c), e); }
       faits += 1;
       dire(faits, total);
     });
@@ -256,9 +271,12 @@ async function installerSeule({ dire = () => {}, ...options } = {}) {
   const moi = chrome.runtime.getManifest();
   if (m.version !== version || m.name !== NOMS[edition] || (moi.key && m.key !== moi.key)) throw echec('refuse', 'manifest');
   await poserEtat({ enCours: edition });
-  await poser(dossier, fichiers, (faits, total) => dire('ecrire', faits, total));
+  try { await poser(dossier, fichiers, (faits, total) => dire('ecrire', faits, total)); } catch (e) {
+    if (e.code === 'bloque') await poserEtat({ bloquee: version });
+    throw e;
+  }
   if (await versionDisque() !== version) throw echec('autre_dossier');
-  await poserEtat({ posee: version, enCours: null });
+  await poserEtat({ posee: version, enCours: null, bloquee: null });
   return { version, edition };
 }
 
@@ -324,7 +342,12 @@ let enCours = null;
 export function passe({ forcer = false } = {}) {
   enCours ??= (async () => {
     if (await poseActive()) return 'attend';
-    if (await interrompue()) return reprendre();
+    if (await interrompue()) {
+      const { bloquee, vu } = await lireEtat();
+      // Un antivirus a refusé cette version : ne pas y revenir seul, attendre la suivante.
+      if (bloquee && ((!forcer && Date.now() - (vu || 0) < PERIODE) || (await versionEnLigne()).version === bloquee)) return 'bloquee';
+      return reprendre();
+    }
     const { chargee, disque, aRecharger } = await etatMiseAJour();
     const e = await lireEtat();
     // Déjà écrite par nous : il ne manque que le rechargement.
