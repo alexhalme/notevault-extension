@@ -138,6 +138,7 @@ export async function proposer({ changer = false } = {}) {
   const ecart = comparerVersions(e.version, chrome.runtime.getManifest().version);
   // Une installation coupée se refait en entier, même si la version paraît déjà la bonne.
   const { enCours } = await lireEtat();
+  await montrerInterruption();
   // Jamais en arrière : une vieille version, même signée, ramènerait ses défauts.
   if (ecart < 0 || (ecart === 0 && !changer && !enCours)) return null;
   const { droit, cle } = await demanderCle(e);
@@ -204,7 +205,7 @@ async function pourquoi(dossier, chemin, ancien, e) {
   try { await ecrire(dossier, nom, new TextEncoder().encode('essai')); } catch { return echec('lecture_seule'); }
   await dossier.removeEntry(nom).catch(() => {});
   if (ancien) await ecrire(dossier, chemin, ancien).catch(() => {});
-  return echec('bloque', chemin);
+  return echec('bloque', `Windows ou l’antivirus de ce poste a refusé le fichier « ${chemin} ». L’ancienne version continue de marcher. Ne réessayez pas : avisez la personne qui gère NoteVault.`);
 }
 
 /** `f` sur chaque élément, huit à la fois : Chrome met environ une seconde par fichier écrit. */
@@ -251,9 +252,41 @@ export const interrompue = async () => ((await lireEtat()).enCours && !(await po
  * Télécharge, vérifie et écrit ce que `proposer` a trouvé. Rend `{version, edition}`, ou null (rien à faire).
  * `dire(etape, faits, total)` : `telecharger`, `verifier`, puis `ecrire`. Une seule à la fois, page et service worker compris.
  */
-export const installer = (options) => navigator.locks.request(VERROU, () => installerSeule(options));
+export const installer = (options) => navigator.locks.request(VERROU, async () => {
+  const fin = occuper();
+  try { return await installerSeule({ dire: avancer, ...options }); } finally { fin(); }
+});
 
-async function installerSeule({ dire = () => {}, ...options } = {}) {
+// ── ce que montre installer.html ─────────────────────────────────────────────
+// Ici et non dans installer.js, qui ne change plus JAMAIS (README, « installer.js est figé »).
+// Ailleurs (service worker, popup), ces éléments n'existent pas : rien ne se passe.
+const el = (id) => globalThis.document?.getElementById(id) || null;
+const retenir = (e) => { e.preventDefault(); };
+
+function avancer(etape, faits, total) {
+  if (!el('travail')) return;
+  const pct = etape === 'ecrire' && total ? Math.floor((100 * faits) / total) : null;
+  if (pct === null) el('barre').removeAttribute('value'); else { el('barre').max = total; el('barre').value = faits; }
+  el('etape').textContent = { telecharger: 'Téléchargement…', verifier: 'Vérification de la signature…' }[etape] || `Installation : ${faits} fichiers sur ${total}`;
+  document.title = `${pct === null ? '' : `${pct} % · `}Ne fermez pas cet onglet`;
+}
+
+/** La barre remplace le reste, et Chrome demande confirmation avant de fermer. Rend de quoi tout remettre. */
+function occuper() {
+  if (!el('travail')) return () => {};
+  const titre = document.title;
+  const montrer = (oui) => { el('travail').hidden = !oui; el('repos').hidden = oui; };
+  montrer(true);
+  avancer('telecharger');
+  addEventListener('beforeunload', retenir);
+  return () => { montrer(false); document.title = titre; removeEventListener('beforeunload', retenir); };
+}
+
+async function montrerInterruption() {
+  if (el('interrompue')) el('interrompue').hidden = !(await interrompue());
+}
+
+async function installerSeule({ dire, ...options }) {
   const dossier = await lireDossier();
   if (!dossier) throw echec('sans_dossier');
   if (await dossier.queryPermission({ mode: 'readwrite' }) !== 'granted') throw echec('permission');

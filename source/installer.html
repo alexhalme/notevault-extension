@@ -16,20 +16,24 @@
   #travail { margin: 20px 0; padding: 16px 18px; border: 2px solid var(--accent); border-radius: 8px; }
   #travail p { margin: 0; } #consigne { font-size: 17px; font-weight: 700; }
   progress { display: block; width: 100%; height: 14px; margin: 12px 0 8px; accent-color: var(--accent); }
+  #interrompue { font-weight: 700; }
   [hidden] { display: none; }
 </style>
 </head>
 <body>
 <h1>Mises à jour de l’extension NoteVault</h1>
 <p>Version installée : <b id="installee"></b></p>
-<p id="texte"></p>
-<p><button id="geste" type="button" hidden></button></p>
+<p id="interrompue" hidden>L’installation précédente a été interrompue avant la fin. Reprenez-la ici.</p>
 <div id="travail" hidden>
   <p id="consigne">Ne fermez pas cet onglet.</p>
   <progress id="barre" aria-labelledby="etape"></progress>
   <p id="etape" role="status"></p>
 </div>
-<p id="verdict" aria-live="polite"></p>
+<div id="repos">
+  <p id="texte"></p>
+  <p><button id="geste" type="button" hidden></button></p>
+  <p id="verdict" aria-live="polite"></p>
+</div>
 <p><small><a href="verifier.html">Vérifier un zip téléchargé à la main</a></small></p>
 <script src="signature.js"></script>
 <script type="module" src="installer.js"></script>
