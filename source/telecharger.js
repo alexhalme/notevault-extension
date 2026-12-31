@@ -13,6 +13,10 @@
 // Plus. Pas de réponse (personne n'est connecté) : Plus attend, NoteVault avance.
 // La clé ne se range nulle part.
 //
+// COUPÉE EN ROUTE (onglet ou Chrome fermé), l'installation ne doit pas briser celle qui
+// tourne : les fichiers neufs d'abord, le service worker presque en dernier (`poser`).
+// `enCours` reste alors posé, et la prochaine passe reprend ou le dit (2026-12-31).
+//
 // Tant que la signature n'est pas la nôtre, rien n'est écrit : le dépôt GitHub
 // lui-même n'est pas cru.
 //
@@ -26,7 +30,7 @@ import { discrete, etatMiseAJour, versionDisque } from './mise-a-jour.js';
 export const SOURCE = 'https://raw.githubusercontent.com/alexhalme/notevault-extension/main/dist/';
 export const SERVEUR = 'https://notevaultai.alexhal.me';
 const NOTIF = 'nv-telechargement';
-const CLE = 'telechargement';            // storage.local : { vu, version, depuis, avertie, posee }
+const CLE = 'telechargement';            // storage.local : { vu, version, depuis, avertie, posee, enCours }
 const HEURE = 3_600_000;
 const PERIODE = 6 * HEURE;
 /** NoteVault toujours ouvert : au bout de ce temps, on le dit au lieu d'attendre. */
@@ -132,13 +136,15 @@ async function demanderCle({ version, plus }) {
 export async function proposer({ changer = false } = {}) {
   const e = await versionEnLigne();
   const ecart = comparerVersions(e.version, chrome.runtime.getManifest().version);
+  // Une installation coupée se refait en entier, même si la version paraît déjà la bonne.
+  const { enCours } = await lireEtat();
   // Jamais en arrière : une vieille version, même signée, ramènerait ses défauts.
-  if (ecart < 0 || (ecart === 0 && !changer)) return null;
+  if (ecart < 0 || (ecart === 0 && !changer && !enCours)) return null;
   const { droit, cle } = await demanderCle(e);
   const moi = monEdition();
-  if (droit === 'inconnu' && moi === 'plus' && ecart > 0) throw echec('connexion', e.version);
+  if (droit === 'inconnu' && (ecart > 0 || enCours) && [moi, enCours].includes('plus')) throw echec('connexion', e.version);
   const edition = { oui: 'plus', non: 'base', inconnu: moi }[droit];
-  return ecart === 0 && edition === moi ? null : { version: e.version, texte: e.texte, edition, cle };
+  return ecart === 0 && edition === moi && !enCours ? null : { version: e.version, texte: e.texte, edition, cle };
 }
 
 const CHEMIN = /^[\w.-]+(\/[\w.-]+)*$/;
@@ -188,32 +194,60 @@ export async function deballer(zip) {
 
 const memes = (a, b) => a && a.length === b.length && a.every((x, i) => x === b[i]);
 
-/**
- * Écrit `fichiers` dans `dossier`, manifest.json en DERNIER : coupé en route,
- * l'ancienne version reste annoncée et l'installation recommence.
- */
-export async function poser(dossier, fichiers) {
-  const ordre = [...fichiers.keys()].filter((c) => c !== 'manifest.json');
-  if (!fichiers.has('manifest.json')) throw echec('refuse', 'manifest');
-  let ecrits = 0;
-  for (const c of [...ordre, 'manifest.json']) {
-    const neuf = fichiers.get(c);
-    if (memes(await lire(dossier, c), neuf)) continue;
-    try { await ecrire(dossier, c, neuf); } catch (e) { throw echec(e?.name === 'NotAllowedError' ? 'permission' : 'lecture_seule'); }
-    ecrits += 1;
-  }
-  return ecrits;
+/** `f` sur chaque élément, huit à la fois : Chrome met environ une seconde par fichier écrit. */
+async function parHuit(liste, f) {
+  const reste = [...liste];
+  await Promise.all(Array.from({ length: 8 }, async () => { while (reste.length) await f(reste.shift()); }));
 }
 
-/** Télécharge, vérifie et écrit ce que `proposer` a trouvé. Rend `{version, edition}`, ou null (rien à faire). */
-export async function installer(options) {
+/**
+ * Écrit `fichiers` dans `dossier`. L'ordre compte si l'on est coupé : ce qui n'existe pas
+ * encore, puis ce qui change, puis le service worker (tout ce qu'il importe est alors là),
+ * et manifest.json en DERNIER : l'ancienne version reste annoncée et l'installation recommence.
+ * @param {(faits: number, total: number) => void} [dire]
+ */
+export async function poser(dossier, fichiers, dire = () => {}) {
+  if (!fichiers.has('manifest.json')) throw echec('refuse', 'manifest');
+  const tours = [[], [], [], []];
+  await parHuit(fichiers.keys(), async (c) => {
+    const ancien = await lire(dossier, c);
+    if (memes(ancien, fichiers.get(c))) return;
+    tours[c === 'manifest.json' ? 3 : c === 'service-worker.js' ? 2 : ancien ? 1 : 0].push(c);
+  });
+  const total = tours.flat().length;
+  let faits = 0;
+  dire(0, total);
+  for (const tour of tours) {
+    await parHuit(tour, async (c) => {
+      try { await ecrire(dossier, c, fichiers.get(c)); } catch (e) { tour.length = 0; throw echec(e?.name === 'NotAllowedError' ? 'permission' : 'lecture_seule'); }
+      faits += 1;
+      dire(faits, total);
+    });
+  }
+  return total;
+}
+
+const VERROU = 'nv-pose';
+const poseActive = async () => (await navigator.locks.query()).held.some((l) => l.name === VERROU);
+/** Une installation a-t-elle été coupée ? Rend l'édition voulue, ou null. */
+export const interrompue = async () => ((await lireEtat()).enCours && !(await poseActive()) ? (await lireEtat()).enCours : null);
+
+/**
+ * Télécharge, vérifie et écrit ce que `proposer` a trouvé. Rend `{version, edition}`, ou null (rien à faire).
+ * `dire(etape, faits, total)` : `telecharger`, `verifier`, puis `ecrire`. Une seule à la fois, page et service worker compris.
+ */
+export const installer = (options) => navigator.locks.request(VERROU, () => installerSeule(options));
+
+async function installerSeule({ dire = () => {}, ...options } = {}) {
   const dossier = await lireDossier();
   if (!dossier) throw echec('sans_dossier');
   if (await dossier.queryPermission({ mode: 'readwrite' }) !== 'granted') throw echec('permission');
   const offre = await proposer(options);
   if (!offre) return null;
   const { version, texte, edition, cle } = offre;
+  dire('telecharger');
   const zip = new Uint8Array(await (await prendre(`${SOURCE}notevault-${version}.zip`)).arrayBuffer());
+  dire('verifier');
   const r = await verifierPaquet(zip, texte);
   if (!r.ok) throw echec('refuse', r.raison);
   const fichiers = await deballer(zip);
@@ -221,9 +255,10 @@ export async function installer(options) {
   const m = JSON.parse(new TextDecoder().decode(fichiers.get('manifest.json')));
   const moi = chrome.runtime.getManifest();
   if (m.version !== version || m.name !== NOMS[edition] || (moi.key && m.key !== moi.key)) throw echec('refuse', 'manifest');
-  await poser(dossier, fichiers);
+  await poserEtat({ enCours: edition });
+  await poser(dossier, fichiers, (faits, total) => dire('ecrire', faits, total));
   if (await versionDisque() !== version) throw echec('autre_dossier');
-  await poserEtat({ posee: version });
+  await poserEtat({ posee: version, enCours: null });
   return { version, edition };
 }
 
@@ -258,10 +293,38 @@ async function avertir(version) {
   }).catch(() => { /* notifications désactivées : la fenêtre de l'extension le dit aussi */ });
 }
 
+/** Une installation coupée se dit toujours, une fois par démarrage de Chrome. */
+async function avertirInterruption() {
+  if ((await chrome.storage.session.get('interruption')).interruption) return;
+  await chrome.storage.session.set({ interruption: true });
+  await chrome.action.setBadgeBackgroundColor({ color: '#b3261e' });
+  await chrome.action.setBadgeText({ text: '!' });
+  await chrome.notifications.create(NOTIF, {
+    type: 'basic', iconUrl: chrome.runtime.getURL('icone-128.png'), requireInteraction: true,
+    title: 'Extension NoteVault : installation interrompue', message: 'Cliquez ici pour la reprendre.',
+  }).catch(() => { /* notifications désactivées : la pastille et la fenêtre de l'extension le disent */ });
+}
+
+/** Reprend une installation coupée. */
+async function reprendre() {
+  const d = await lireDossier();
+  if (!d || await d.queryPermission({ mode: 'readwrite' }) !== 'granted') { await avertirInterruption(); return 'interrompue'; }
+  if (!(await libre())) { await avertirInterruption(); return 'attend'; }
+  try { await installer({ changer: true }); } catch (x) {
+    await avertirInterruption();
+    if (x?.code !== 'connexion') throw x;
+    return 'connexion';
+  }
+  if (await libre()) chrome.runtime.reload();
+  return 'installee';
+}
+
 let enCours = null;
 /** Une passe, à chaque réveil. `forcer` : ne pas attendre les six heures. */
 export function passe({ forcer = false } = {}) {
   enCours ??= (async () => {
+    if (await poseActive()) return 'attend';
+    if (await interrompue()) return reprendre();
     const { chargee, disque, aRecharger } = await etatMiseAJour();
     const e = await lireEtat();
     // Déjà écrite par nous : il ne manque que le rechargement.

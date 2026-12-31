@@ -13,6 +13,9 @@
   button:focus-visible { outline: 3px solid #9cc7e4; }
   #verdict { font-weight: 600; min-height: 1.5em; }
   #verdict.ok { color: var(--ok); } #verdict.ko { color: var(--ko); }
+  #travail { margin: 20px 0; padding: 16px 18px; border: 2px solid var(--accent); border-radius: 8px; }
+  #travail p { margin: 0; } #consigne { font-size: 17px; font-weight: 700; }
+  progress { display: block; width: 100%; height: 14px; margin: 12px 0 8px; accent-color: var(--accent); }
   [hidden] { display: none; }
 </style>
 </head>
@@ -21,6 +24,11 @@
 <p>Version installée : <b id="installee"></b></p>
 <p id="texte"></p>
 <p><button id="geste" type="button" hidden></button></p>
+<div id="travail" hidden>
+  <p id="consigne">Ne fermez pas cet onglet.</p>
+  <progress id="barre" aria-labelledby="etape"></progress>
+  <p id="etape" role="status"></p>
+</div>
 <p id="verdict" aria-live="polite"></p>
 <p><small><a href="verifier.html">Vérifier un zip téléchargé à la main</a></small></p>
 <script src="signature.js"></script>

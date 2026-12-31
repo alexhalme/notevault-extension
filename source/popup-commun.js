@@ -1,7 +1,7 @@
 // popup-commun.js — ce que la fenêtre montre dans les DEUX versions (NoteVault et
 // NoteVault Plus) : la version, une mise à jour prête, la garde de la page.
 import { etatMiseAJour, ouvrirPageExtensions } from './mise-a-jour.js';
-import { proposer } from './telecharger.js';
+import { interrompue, proposer } from './telecharger.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,6 +32,7 @@ async function afficherIntegrite() {
 }
 
 async function afficherMiseAJour() {
+  if (await interrompue()) $('maj-verdict').textContent = 'L’installation précédente a été interrompue. Cliquez « Chercher une mise à jour » pour la reprendre.';
   const e = await etatMiseAJour();
   $('bloc-maj').hidden = !e.aRecharger;
   if (e.aRecharger) $('maj-texte').textContent = `La version ${e.disque} est sur ce poste, mais Chrome utilise encore la ${e.chargee}.`;
