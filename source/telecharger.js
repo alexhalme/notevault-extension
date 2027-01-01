@@ -25,16 +25,18 @@
 // premier redémarrage de Chrome où on le redemande, il offre « Autoriser à chaque
 // visite » ; ce clic-là est le dernier (banc/essai_restic.py --partie maj).
 import { comparerVersions, verifierEnonce, verifierPaquet } from './paquet.js';
-import { discrete, etatMiseAJour, versionDisque } from './mise-a-jour.js';
+import { discrete, enDev, etatMiseAJour, versionDisque } from './mise-a-jour.js';
 
 export const SOURCE = 'https://raw.githubusercontent.com/alexhalme/notevault-extension/main/dist/';
 export const SERVEUR = 'https://notevaultai.alexhal.me';
 const NOTIF = 'nv-telechargement';
-const CLE = 'telechargement';            // storage.local : { vu, version, depuis, avertie, posee, enCours, bloquee }
+const CLE = 'telechargement';            // storage.local : { vu, version, depuis, avertie, posee, enCours, bloquee, confirmer }
 const HEURE = 3_600_000;
 const PERIODE = 6 * HEURE;
 /** NoteVault toujours ouvert : au bout de ce temps, on le dit au lieu d'attendre. */
 const PATIENCE = 48 * HEURE;
+/** En mode DEV : on regarde à chaque réveil (dix minutes), et on le dit tout de suite. */
+const PERIODE_DEV = HEURE / 12;
 
 const echec = (code, detail = '') => Object.assign(new Error(detail || code), { code });
 const NOMS = { base: 'NoteVault', plus: 'NoteVault Plus' };
@@ -254,7 +256,11 @@ export const interrompue = async () => ((await lireEtat()).enCours && !(await po
  */
 export const installer = (options) => navigator.locks.request(VERROU, async () => {
   const fin = occuper();
-  try { return await installerSeule({ dire: avancer, ...options }); } finally { fin(); }
+  let fait = null;
+  try { fait = await installerSeule({ dire: avancer, ...options }); } finally { fin(); }
+  // La page se ferme avec l'extension qui redémarre : la nouvelle version la rouvrira pour le dire.
+  if (fait && el('faite')) { await poserEtat({ confirmer: fait.version }); montrerFaite(`${NOMS[fait.edition]} ${fait.version} est installé.`, 'L’extension redémarre…'); }
+  return fait;
 });
 
 // ── ce que montre installer.html ─────────────────────────────────────────────
@@ -281,6 +287,23 @@ function occuper() {
   addEventListener('beforeunload', retenir);
   return () => { montrer(false); document.title = titre; removeEventListener('beforeunload', retenir); };
 }
+
+function montrerFaite(titre, suite) {
+  if (!el('faite')) return;
+  el('repos').hidden = true;
+  el('faite').hidden = false;
+  el('faite-titre').textContent = titre;
+  el('faite-suite').textContent = suite;
+  document.title = titre;
+}
+/** La nouvelle version vient de démarrer : dire une fois que l'installation demandée est faite. */
+async function confirmer() {
+  const { confirmer: version } = await lireEtat();
+  if (!version) return;
+  await poserEtat({ confirmer: null });
+  if (version === chrome.runtime.getManifest().version) await chrome.tabs.create({ url: chrome.runtime.getURL('installer.html#faite') });
+}
+if (el('faite') && location.hash === '#faite') montrerFaite(`${NOMS[monEdition()]} ${chrome.runtime.getManifest().version} est installé.`, 'Rechargez NoteVault (F5). Vous pouvez fermer cet onglet.');
 
 async function montrerInterruption() {
   if (el('interrompue')) el('interrompue').hidden = !(await interrompue());
@@ -328,11 +351,18 @@ export async function sauvegardeEnCours() {
  */
 async function libre() {
   if ((await chrome.tabs.query({ url: chrome.runtime.getManifest().content_scripts.flatMap((s) => s.matches) })).length) return false;
-  if ((await chrome.runtime.getContexts({ contextTypes: ['TAB', 'POPUP'] })).length) return false;
+  // L'onglet « installé », laissé ouvert, ne retient rien : il n'a plus rien à faire.
+  if ((await chrome.runtime.getContexts({ contextTypes: ['TAB', 'POPUP'] })).some((c) => !c.documentUrl?.endsWith('#faite'))) return false;
   return !(await sauvegardeEnCours());
 }
 
 export const ouvrirInstaller = () => chrome.tabs.create({ url: chrome.runtime.getURL('installer.html') });
+
+/** La dernière version vue en ligne, si elle est plus récente que celle qui tourne ; sinon null. */
+export async function versionVue() {
+  const { version } = await lireEtat();
+  return version && comparerVersions(version, chrome.runtime.getManifest().version) > 0 ? version : null;
+}
 
 async function avertir(version) {
   if (await discrete()) return;
@@ -383,13 +413,15 @@ export function passe({ forcer = false } = {}) {
     }
     const { chargee, disque, aRecharger } = await etatMiseAJour();
     const e = await lireEtat();
+    const dev = await enDev();
+    const patience = dev ? 0 : PATIENCE;
     // Déjà écrite par nous : il ne manque que le rechargement.
     if (aRecharger && e.posee === disque) {
       if (!(await libre())) return 'attend';
       chrome.runtime.reload();
       return 'recharge';
     }
-    if (forcer || Date.now() - (e.vu || 0) > PERIODE) {
+    if (forcer || Date.now() - (e.vu || 0) > (dev ? PERIODE_DEV : PERIODE)) {
       const { version } = await versionEnLigne();
       if (version !== e.version) await poserEtat({ version, depuis: Date.now() });
     }
@@ -398,12 +430,12 @@ export function passe({ forcer = false } = {}) {
     const d = await lireDossier();
     if (!d || await d.queryPermission({ mode: 'readwrite' }) !== 'granted') { await avertir(version); return 'avertie'; }
     if (!(await libre())) {
-      if (Date.now() - depuis > PATIENCE) await avertir(version);
+      if (Date.now() - depuis >= patience) await avertir(version);
       return 'attend';
     }
     try { if (!(await installer())) return 'a_jour'; } catch (x) {
       if (x?.code !== 'connexion') throw x;
-      if (Date.now() - depuis > PATIENCE) await avertir(version);
+      if (Date.now() - depuis >= patience) await avertir(version);
       return 'connexion';
     }
     if (await libre()) chrome.runtime.reload();
@@ -416,6 +448,7 @@ export function passe({ forcer = false } = {}) {
 export function brancherTelechargement(alarme) {
   const tenter = () => passe().catch((e) => console.warn('[NoteVault] mise à jour :', e?.code || e?.message));
   chrome.alarms.onAlarm.addListener((a) => { if (a.name === alarme) tenter(); });
+  confirmer().catch(() => {});
   chrome.runtime.onStartup.addListener(tenter);
   // Première installation : montrer le dossier, une fois.
   chrome.runtime.onInstalled.addListener(async ({ reason }) => {

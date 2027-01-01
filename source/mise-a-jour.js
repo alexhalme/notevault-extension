@@ -34,12 +34,19 @@ export function ouvrirPageExtensions() {
   return chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
 }
 
+/** Le mode DEV est-il allumé (mode-dev.js) ? Toute version qui paraît se signale alors, et vite. */
+export async function enDev() {
+  const fin = (await chrome.storage.session.get('dev:fin'))['dev:fin'];
+  return !!fin && Date.now() < fin;
+}
+
 /**
  * La version à venir est-elle DISCRÈTE ? L'énoncé signé (telecharger.js) dit la dernière
  * version annoncée : si l'on est à jour de celle-là, on n'avertit pas ; la fenêtre de
- * l'extension le montre à qui le demande. Inconnue : non.
+ * l'extension le montre à qui le demande. Inconnue : non. En mode DEV, aucune ne l'est.
  */
 export async function discrete() {
+  if (await enDev()) return false;
   const { annoncee } = (await chrome.storage.local.get('telechargement')).telechargement || {};
   return !!annoncee && comparerVersions(annoncee, chrome.runtime.getManifest().version) <= 0;
 }

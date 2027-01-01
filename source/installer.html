@@ -17,6 +17,9 @@
   #travail p { margin: 0; } #consigne { font-size: 17px; font-weight: 700; }
   progress { display: block; width: 100%; height: 14px; margin: 12px 0 8px; accent-color: var(--accent); }
   #interrompue { font-weight: 700; }
+  #faite { margin: 20px 0; padding: 16px 18px; border: 2px solid var(--ok); border-radius: 8px; }
+  #faite p { margin: 0; } #faite-titre { color: var(--ok); font-size: 17px; font-weight: 700; }
+  #faite-titre::before { content: "✓ "; }
   [hidden] { display: none; }
 </style>
 </head>
@@ -28,6 +31,10 @@
   <p id="consigne">Ne fermez pas cet onglet.</p>
   <progress id="barre" aria-labelledby="etape"></progress>
   <p id="etape" role="status"></p>
+</div>
+<div id="faite" role="status" hidden>
+  <p id="faite-titre"></p>
+  <p id="faite-suite"></p>
 </div>
 <div id="repos">
   <p id="texte"></p>
