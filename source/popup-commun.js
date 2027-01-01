@@ -23,7 +23,7 @@ async function afficherIntegrite() {
   if (!r.garde) return;
   const el = $('integrite-etat');
   const e = r.etat;
-  if (!e) { el.textContent = 'Pas encore de verdict pour cet onglet : rechargez la page.'; return; }
+  if (!e) { el.textContent = 'Cette page s’est ouverte avant l’extension : rechargez-la (F5).'; return; }
   const livree = e.cree ? ` du ${String(e.cree).slice(0, 16).replace('T', ' ')} UTC` : '';
   el.textContent = e.ok
     ? `${e.canal === 'dev' ? 'DEV, vérifiée' : 'Vérifiée'} : seuls les scripts de la livraison ${(e.commit || '').slice(0, 7) || 'sans commit'}${livree} tournent.`

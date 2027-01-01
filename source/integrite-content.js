@@ -136,7 +136,10 @@
         commit: etat.commit || null, seq: etat.seq || null, cree: etat.cree || null, canal: etat.canal || null });
     } catch { /* extension rechargée : ce script est orphelin */ }
   }
-  signaler(verdict);
+  // Chrome prépare parfois la page d'avance, pendant qu'on tape l'adresse : elle n'est l'onglet
+  // qu'une fois affichée, et le service worker refuse un message venu avant.
+  if (document.prerendering) document.addEventListener('prerenderingchange', () => signaler(verdict), { once: true });
+  else signaler(verdict);
 
   const pret = (f) => (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', f, { once: true }) : f());
 

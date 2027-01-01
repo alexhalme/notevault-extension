@@ -14,6 +14,8 @@ const CLE_MAX = 'integrite:seq-max';
 // La page livrée en DEV a son propre compte : revenir à la production n'est pas un recul.
 const CLE_MAX_DEV = 'integrite:seq-max-dev';
 const cleOnglet = (id) => `integrite:onglet:${id}`;
+// Le même verdict, avec le document qu'il juge : storage.session se vide quand l'extension se recharge.
+const PREFIXE_DOC = 'integrite:document:';
 const PAGE_BLOQUEE = 'integrite.html';
 
 async function pastille(tabId, etat) {
@@ -22,6 +24,27 @@ async function pastille(tabId, etat) {
     await chrome.action.setBadgeText({ tabId, text: !etat.ok ? '!' : etat.canal === 'dev' ? 'DEV' : '✓' });
   } catch { /* onglet fermé */ }
 }
+
+/**
+ * L'extension vient de se recharger : les pages restées ouvertes n'ont plus de script pour
+ * redire leur verdict. Leur politique, elle, tient toujours : si le MÊME document est encore là
+ * (documentId, donné par Chrome, jamais par la page), son verdict vaut encore.
+ */
+async function reprendre() {
+  const tout = await chrome.storage.local.get(null);
+  await Promise.all(Object.entries(tout).filter(([c]) => c.startsWith(PREFIXE_DOC)).map(async ([c, { documentId, etat }]) => {
+    const tabId = Number(c.slice(PREFIXE_DOC.length));
+    if ((await chrome.storage.session.get(cleOnglet(tabId)))[cleOnglet(tabId)]) return;
+    try {
+      await chrome.scripting.executeScript({ target: { tabId, documentIds: [documentId] }, func: () => true });
+    } catch { await chrome.storage.local.remove(c); return; }
+    // Un nouveau document a pu s'annoncer entre-temps : le sien l'emporte.
+    if ((await chrome.storage.session.get(cleOnglet(tabId)))[cleOnglet(tabId)]) return;
+    await chrome.storage.session.set({ [cleOnglet(tabId)]: etat });
+    await pastille(tabId, etat);
+  }));
+}
+let reprise = null;
 
 /** Le verdict d'un onglet, remis par le script de contenu. */
 export async function noterEtat(msg, expediteur) {
@@ -46,12 +69,14 @@ export async function noterEtat(msg, expediteur) {
     if (etat.seq > max) await chrome.storage.local.set({ [cleMax]: etat.seq });
   }
   await chrome.storage.session.set({ [cleOnglet(tabId)]: etat });
+  await chrome.storage.local.set({ [PREFIXE_DOC + tabId]: { documentId: expediteur.documentId, etat } });
   await pastille(tabId, etat);
   return etat;
 }
 
 /** L'état de l'onglet actif, pour la fenêtre de l'extension. */
 export async function lireEtat() {
+  await reprise;
   const [onglet] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   const max = (await chrome.storage.local.get(CLE_MAX))[CLE_MAX] || null;
   if (!onglet) return { garde: false, max };
@@ -75,5 +100,9 @@ export async function traiterIntegrite(msg, expediteur, { interne }) {
 }
 
 export function brancherIntegrite() {
-  chrome.tabs.onRemoved.addListener((tabId) => { chrome.storage.session.remove(cleOnglet(tabId)).catch(() => {}); });
+  reprise = reprendre().catch(() => {});
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    chrome.storage.session.remove(cleOnglet(tabId)).catch(() => {});
+    chrome.storage.local.remove(PREFIXE_DOC + tabId).catch(() => {});
+  });
 }
